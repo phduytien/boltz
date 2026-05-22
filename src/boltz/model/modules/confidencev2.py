@@ -462,9 +462,6 @@ class ConfidenceHeads(nn.Module):
             token_interface_pair_mask.sum(dim=(1, 2)) + 1e-5
         )
         out_dict = dict(
-            pde_logits=pde_logits,
-            plddt_logits=plddt_logits,
-            resolved_logits=resolved_logits,
             pde=pde,
             plddt=plddt,
             complex_plddt=complex_plddt,

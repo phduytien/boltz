@@ -219,5 +219,6 @@ class AffinityHeadsTransformer(nn.Module):
         out_dict = {
             "affinity_pred_value": affinity_pred_value,
             "affinity_logits_binary": affinity_logits_binary,
+            "affinity_embedding": g,
         }
         return out_dict

@@ -465,6 +465,11 @@ class Boltz2(LightningModule):
                                 z, feats, pair_mask, use_kernels=self.use_kernels
                             )
 
+                        n_res = z.shape[1]
+                        if n_res > 1920:
+                            # WAR: Avoid memory fragment for allocating a large buffer to the context TRT memory
+                            torch.cuda.empty_cache()
+
                         if self.is_msa_compiled and not self.training:
                             msa_module = self.msa_module._orig_mod  # noqa: SLF001
                         else:
@@ -625,7 +630,7 @@ class Boltz2(LightningModule):
             ]
             s_inputs = self.input_embedder(feats, affinity=True)
 
-            with torch.autocast("cuda", enabled=False):
+            with torch.autocast("cuda", enabled=True):
                 if self.affinity_ensemble:
                     dict_out_affinity1 = self.affinity_module1(
                         s_inputs=s_inputs.detach(),
@@ -666,6 +671,11 @@ class Boltz2(LightningModule):
                             + dict_out_affinity2["affinity_probability_binary"]
                         )
                         / 2,
+                        "affinity_embedding": (
+                            dict_out_affinity1["affinity_embedding"]
+                            + dict_out_affinity2["affinity_embedding"]
+                        )
+                        / 2,
                     }
 
                     dict_out_affinity1 = {
@@ -675,6 +685,9 @@ class Boltz2(LightningModule):
                         "affinity_probability_binary1": dict_out_affinity1[
                             "affinity_probability_binary"
                         ],
+                        "affinity_embedding1": dict_out_affinity1[
+                            "affinity_embedding"
+                        ],
                     }
                     dict_out_affinity2 = {
                         "affinity_pred_value2": dict_out_affinity2[
@@ -682,6 +695,9 @@ class Boltz2(LightningModule):
                         ],
                         "affinity_probability_binary2": dict_out_affinity2[
                             "affinity_probability_binary"
+                        ],
+                        "affinity_embedding2": dict_out_affinity2[
+                            "affinity_embedding"
                         ],
                     }
                     if self.affinity_mw_correction:
@@ -716,6 +732,9 @@ class Boltz2(LightningModule):
                             "affinity_probability_binary": torch.nn.functional.sigmoid(
                                 dict_out_affinity["affinity_logits_binary"]
                             ),
+                            "affinity_embedding": dict_out_affinity[
+                                "affinity_embedding"
+                            ],
                         }
                     )
 
@@ -1109,6 +1128,7 @@ class Boltz2(LightningModule):
                 pred_dict["affinity_probability_binary"] = out[
                     "affinity_probability_binary"
                 ]
+                pred_dict["affinity_embedding"] = out["affinity_embedding"]
                 if self.affinity_ensemble:
                     pred_dict["affinity_pred_value1"] = out["affinity_pred_value1"]
                     pred_dict["affinity_probability_binary1"] = out[
@@ -1118,6 +1138,8 @@ class Boltz2(LightningModule):
                     pred_dict["affinity_probability_binary2"] = out[
                         "affinity_probability_binary2"
                     ]
+                    pred_dict["affinity_embedding1"] = out["affinity_embedding1"]
+                    pred_dict["affinity_embedding2"] = out["affinity_embedding2"]
             return pred_dict
 
         except RuntimeError as e:  # catch out of memory exceptions
